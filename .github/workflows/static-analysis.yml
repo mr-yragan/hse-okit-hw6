@@ -1,0 +1,162 @@
+name: Static Analysis and Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  static-analysis:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install dependencies and analyzers
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install black flake8 flake8-cognitive-complexity pyrefly vulture bandit
+
+      - name: Initialize report
+        shell: bash
+        run: |
+          {
+            echo "# Static Analysis and Test Report"
+            echo ""
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Ref: \`${{ github.ref }}\`"
+            echo ""
+          } > static-analysis-report.md
+
+      - name: "1. Black formatting check"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 1. Black (`black --check --diff src`)'
+            echo ''
+            echo '```diff'
+          } >> static-analysis-report.md
+          black --check --diff src 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: "2. Flake8 style check"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 2. Flake8 (`flake8 --extend-ignore=CCR001 src`)'
+            echo ''
+            echo '```text'
+          } >> static-analysis-report.md
+          flake8 --extend-ignore=CCR001 src 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: "3. Cognitive complexity check"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 3. Flake8 Cognitive Complexity (`flake8 --select=CCR001 --max-cognitive-complexity=7 src`)'
+            echo ''
+            echo '```text'
+          } >> static-analysis-report.md
+          flake8 --select=CCR001 --max-cognitive-complexity=7 src 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: "4. Pyrefly type check"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 4. Pyrefly (`pyrefly check`)'
+            echo ''
+            echo '```text'
+          } >> static-analysis-report.md
+          pyrefly check 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: "5. Vulture dead code check"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 5. Vulture (`vulture src vulture_whitelist.py`)'
+            echo ''
+            echo '```text'
+          } >> static-analysis-report.md
+          vulture src vulture_whitelist.py 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: "6. Bandit security check"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 6. Bandit (`bandit -r src`)'
+            echo ''
+            echo '```text'
+          } >> static-analysis-report.md
+          bandit -r src 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: "7. Pytest suite"
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo '## 7. Pytest (`pytest -v`)'
+            echo ''
+            echo '```text'
+          } >> static-analysis-report.md
+          pytest -v 2>&1 | tee -a static-analysis-report.md
+          {
+            echo '```'
+            echo ''
+          } >> static-analysis-report.md
+
+      - name: Publish GitHub Step Summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f static-analysis-report.md ]; then
+            cat static-analysis-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-report
+          path: static-analysis-report.md
+          if-no-files-found: warn
